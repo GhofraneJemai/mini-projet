@@ -1,0 +1,138 @@
+version: "3.9"
+
+services:
+  eurekaserver:
+    build: ./eurekaserver
+    container_name: eurekaserver
+    ports:
+      - "8761:8761"
+    healthcheck:
+      test: "curl --fail --silent http://localhost:8761/actuator/health | grep UP || exit 1"
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    networks:
+      - springcloud-net
+
+  configserver:
+    build: ./configserver
+    container_name: configserver
+    expose:
+      - "9999"
+    healthcheck:
+      test: "curl --fail --silent http://localhost:9999/actuator/health | grep UP || exit 1"
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    networks:
+      - springcloud-net
+
+  types-ms:
+    build: ./type-microservice
+    container_name: types-ms
+    expose:
+      - "8099"
+    environment:
+      - DISCOVERY_SERVICE_URL=http://eurekaserver:8761/eureka
+      - CONFIG_SERVICE_URL=http://configserver:9999
+    depends_on:
+      eurekaserver:
+        condition: service_healthy
+      configserver:
+        condition: service_healthy
+    healthcheck:
+      test: "curl --fail --silent http://localhost:8099/actuator/health | grep UP || exit 1"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - springcloud-net
+
+  types-ms2:
+    build: ./type-microservice
+    container_name: types-ms2
+    expose:
+      - "8099"
+    environment:
+      - DISCOVERY_SERVICE_URL=http://eurekaserver:8761/eureka
+      - CONFIG_SERVICE_URL=http://configserver:9999
+    depends_on:
+      eurekaserver:
+        condition: service_healthy
+      configserver:
+        condition: service_healthy
+    healthcheck:
+      test: "curl --fail --silent http://localhost:8099/actuator/health | grep UP || exit 1"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - springcloud-net
+
+  restaurants-ms:
+    build: ./restaurant-microservice
+    container_name: restaurants-ms
+    expose:
+      - "9099"
+    environment:
+      - DISCOVERY_SERVICE_URL=http://eurekaserver:8761/eureka
+      - CONFIG_SERVICE_URL=http://configserver:9999
+    depends_on:
+      eurekaserver:
+        condition: service_healthy
+      configserver:
+        condition: service_healthy
+      types-ms:
+        condition: service_healthy
+    healthcheck:
+      test: "curl --fail --silent http://localhost:9099/actuator/health | grep UP || exit 1"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - springcloud-net
+
+  gatewayserver:
+    build: ./gatewayserver
+    container_name: gatewayserver
+    ports:
+      - "8888:8888"
+    environment:
+      - DISCOVERY_SERVICE_URL=http://eurekaserver:8761/eureka
+    depends_on:
+      eurekaserver:
+        condition: service_healthy
+    healthcheck:
+      test: "curl --fail --silent http://localhost:8888/actuator/health | grep UP || exit 1"
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - springcloud-net
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.3.4
+    container_name: keycloak
+    ports:
+      - "8082:8080"
+    environment:
+      - KC_BOOTSTRAP_ADMIN_USERNAME=admin
+      - KC_BOOTSTRAP_ADMIN_PASSWORD=admin
+    command: start-dev
+    volumes:
+      - keycloak_data:/opt/keycloak/data
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:8080/realms/master" ]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+    networks:
+      - springcloud-net
+
+volumes:
+  keycloak_data:
+
+networks:
+  springcloud-net:
+    driver: bridge
